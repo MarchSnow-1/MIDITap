@@ -1,6 +1,6 @@
 {
   "name": "miditap",
-  "version": "2.1.3",
+  "version": "2.2.0",
   "scripts": {
     "dev": "dotnet run --project src/MIDITap.App/MIDITap.App.csproj -c Debug",
     "build": "dotnet build MIDITap.sln -c Debug",
