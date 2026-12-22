@@ -2,6 +2,15 @@
   "name": "miditap",
   "version": "2.1.3",
   "scripts": {
+    "dev": "dotnet run --project src/MIDITap.App/MIDITap.App.csproj -c Debug",
+    "build": "dotnet build MIDITap.sln -c Debug",
+    "build:release": "dotnet build MIDITap.sln -c Release",
+    "test": "node dev-scripts/sort-i18n.js --check && dotnet test MIDITap.sln",
+    "test:unit": "dotnet test src/MIDITap.Core.Tests/MIDITap.Core.Tests.csproj",
+    "test:integration": "dotnet test src/MIDITap.Integration.Tests/MIDITap.Integration.Tests.csproj",
+    "test:e2e": "pwsh dev-scripts/e2e-all.ps1",
+    "test:all": "npm test && npm run test:e2e",
+    "format": "node dev-scripts/sort-i18n.js",
     "version": "auto-changelog -p --commit-limit false --append-git-tag \"--merged HEAD\" && node dev-scripts/sync-version.js && git add CHANGELOG.md && git add -u -- src"
   },
   "keywords": [],
