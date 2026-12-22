@@ -16,20 +16,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 版本比较交给成熟的 semver 库，而不是自己手写
-         手写那份（原 Update/Semver.cs，173 行）在边界上确实有错
-         实测它把不合法的 "2.28.0-01"（数字段前导零）和 "1.2"（缺补丁号）都当成了有效版本
-         这类错误不会立刻暴露，只会在某个畸形标签出现时让用户看到错误的更新提示
-         SemVersionStyles.Any 接受真实的 GitHub 标签（都带 v 前缀）
-         构建元数据不参与排序（ComparePrecedenceTo）
+    <!-- 版本比较使用 Semver 库替代手写实现，以正确处理边界情况
+         该库会拒绝前导零预发布段（如 1.0.0-01）与缺失补丁号（如 1.2）等非法版本
+         SemVersionStyles.Any 允许解析带 v 前缀的 GitHub 标签
+         ComparePrecedenceTo 在比较优先级时忽略构建元数据
 
-         Version comparison is delegated to a mature semver library rather than hand-written
-         The hand-written one (formerly Update/Semver.cs, 173 lines) really was wrong at the edges
-         Measured, it accepted the invalid "2.28.0-01" (leading zero) and "1.2" (no patch number)
-         Such mistakes do not surface immediately
-         They only show up as a wrong update prompt the day a malformed tag appears
-         SemVersionStyles.Any accepts real GitHub tags (all carry the v prefix)
-         Build metadata takes no part in ordering (ComparePrecedenceTo) -->
+         Version comparison uses the Semver library instead of a hand-written parser to handle edge cases properly
+         It rejects invalid versions such as leading zeros in pre-release identifiers (e.g. 1.0.0-01) and missing patch numbers (e.g. 1.2)
+         SemVersionStyles.Any allows parsing GitHub tags that carry a v prefix
+         ComparePrecedenceTo ignores build metadata when comparing precedence -->
     <PackageReference Include="Semver" Version="3.0.0" />
   </ItemGroup>
 
