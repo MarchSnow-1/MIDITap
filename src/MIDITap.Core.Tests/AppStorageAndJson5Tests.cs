@@ -149,6 +149,7 @@ public sealed class LanguageCatalogTests : IDisposable
     public void Discover_follows_the_catalogue_order_and_puts_default_first()
     {
         Write("zh-Hant", "{ }");
+        Write("ja-JP", "{ }");
         Write("en_US", "{ }");
         Write("zh-Hans", "{ }");
 
@@ -157,10 +158,11 @@ public sealed class LanguageCatalogTests : IDisposable
         // 顺序取自清单而不是文件名排序，界面顺序因此跨机器一致
         //
         // The order comes from the catalogue rather than from sorting file names, so the UI order is identical across machines
-        Assert.Equal(["en_US", "zh-Hans", "zh-Hant"], list.Select(l => l.Code));
+        Assert.Equal(["en_US", "zh-Hans", "zh-Hant", "ja-JP"], list.Select(l => l.Code));
         Assert.Equal("English", list[0].NativeName);
         Assert.Equal("简体中文", list[1].NativeName);
         Assert.Equal("繁體中文", list[2].NativeName);
+        Assert.Equal("日本語", list[3].NativeName);
     }
 
     [Fact]
@@ -204,6 +206,7 @@ public sealed class LanguageCatalogTests : IDisposable
         Assert.Equal(["en_US"], LanguageCatalog.Discover(BaseDir).Select(l => l.Code));
         Assert.False(LanguageCatalog.IsSupported(BaseDir, "zh-Hans"));
         Assert.False(LanguageCatalog.IsSupported(BaseDir, "zh-Hant"));
+        Assert.False(LanguageCatalog.IsSupported(BaseDir, "ja-JP"));
     }
 
     [Fact]

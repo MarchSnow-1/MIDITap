@@ -47,6 +47,7 @@ public static class LanguageCatalog
         new(DefaultCode, "English"),
         new("zh-Hans", "简体中文"),
         new("zh-Hant", "繁體中文"),
+        new("ja-JP", "日本語"),
     ];
 
     /// <summary>
