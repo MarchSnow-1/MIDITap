@@ -129,11 +129,13 @@ internal sealed class LogFeed
 
     private void OnLogAdded(LogEntry entry) => AppServices.RunOnUi(() =>
     {
+        ReconcileEvictedEntries();
         // 追加到末尾（最新的在最下面）
         //
         // Appended at the END
         if (!AppServices.LogFilter.Matches(entry.Level))
         {
+            Changed?.Invoke();
             return;
         }
         _entries.Add(entry);
@@ -142,6 +144,16 @@ internal sealed class LogFeed
         LogTextRenderer.ScrollToEnd(_scroll);
         Changed?.Invoke();
     });
+
+    private void ReconcileEvictedEntries()
+    {
+        var source = AppServices.Log.Entries;
+        while (_entries.Count > 0 && !source.Contains(_entries[0]))
+        {
+            _entries.RemoveAt(0);
+            LogTextRenderer.TrimOldest(_target, 1);
+        }
+    }
 
     private void OnFilterChanged() => AppServices.RunOnUi(Reload);
 

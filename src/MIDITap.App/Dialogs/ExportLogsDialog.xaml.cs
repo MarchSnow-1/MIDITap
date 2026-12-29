@@ -127,12 +127,20 @@ public sealed partial class ExportLogsDialog : ContentDialog
                 // The on-disk logs come first: they hold the full history, while memory keeps the last 1000 entries
                 // The in-memory fallback is used when the user never turned log-to-file on
                 // The two are told apart honestly, or the user would believe the complete log was sent
-                var sources = LogExporter.ListExportSources(LogPersistence.LogDirectory(AppServices.BaseDir));
-                var fromFiles = sources.Count > 0;
-                var result = fromFiles
-                    ? LogExporter.ExportFromSources(
-                        target.Path, sources, LogEnvironment.Compose(), now, SelectedLevels())
-                    : LogExporter.Export(target.Path, CollectEntries(), LogEnvironment.Compose(), now);
+                // 在界面线程读取选项与日志快照，避免后台打包访问控件或正在变化的集合
+                //
+                // Snapshot UI options and entries before packing on a worker thread
+                var directory = LogPersistence.LogDirectory(AppServices.BaseDir);
+                var levels = SelectedLevels();
+                var environment = LogEnvironment.Compose();
+                var entries = CollectEntries();
+                var (result, fromFiles) = await Task.Run(() =>
+                {
+                    var sources = LogExporter.ListExportSources(directory);
+                    return sources.Count > 0
+                        ? (LogExporter.ExportFromSources(target.Path, sources, environment, now, levels), true)
+                        : (LogExporter.Export(target.Path, entries, environment, now), false);
+                });
                 var message = AppServices.I18n.T(
                     target.IsFallback ? "log.export.fallback" : "log.export.saved",
                     ("path", result.ZipPath));

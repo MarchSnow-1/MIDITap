@@ -64,6 +64,7 @@
   "edit.keyListening": "按下一个按键...",
   "edit.note": "MIDI 按键",
   "edit.note.capture": "捕获音符",
+  "edit.note.captureFailed": "无法开始捕获音符，请检查 MIDI 设备后重试。",
   "edit.note.listening": "弹奏一个 MIDI 音符...",
   "edit.note.placeholder": "点击捕获后弹奏，或直接输入 0-127",
   "edit.outputKey": "输出键位",

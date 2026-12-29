@@ -64,6 +64,7 @@
   "edit.keyListening": "Press a key...",
   "edit.note": "MIDI Note",
   "edit.note.capture": "Capture Note",
+  "edit.note.captureFailed": "Could not start note capture. Check your MIDI device and try again.",
   "edit.note.listening": "Play a MIDI note...",
   "edit.note.placeholder": "Play a note after capturing, or type 0-127",
   "edit.outputKey": "Output Key",

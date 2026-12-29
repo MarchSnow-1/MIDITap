@@ -112,6 +112,7 @@ public sealed partial class MappingEditorDialog : ContentDialog
     private void OnCaptureNoteChecked(object sender, RoutedEventArgs e)
     {
         var backend = AppServices.Backend;
+        ErrorText.Visibility = Visibility.Collapsed;
         _waitingForNote = true;
         NoteBox.PlaceholderText = AppServices.I18n.T("edit.note.listening");
 
@@ -124,7 +125,13 @@ public sealed partial class MappingEditorDialog : ContentDialog
             // Already listening: in this case the front end switches to listening for midiNoteOn
             return;
         }
-        backend.CaptureNote(backend.SelectedPort >= 0 ? backend.SelectedPort : 0);
+        if (!backend.CaptureNote(backend.SelectedPort >= 0 ? backend.SelectedPort : 0))
+        {
+            // 捕获连接未能启动时恢复未监听状态，避免复选框与实际状态脱节
+            // Restore the idle state when the capture connection cannot start, so the checkbox does not claim to be listening
+            EndNoteCapture();
+            ShowError("edit.note.captureFailed");
+        }
     }
 
     private void OnCaptureNoteUnchecked(object sender, RoutedEventArgs e)
@@ -135,6 +142,10 @@ public sealed partial class MappingEditorDialog : ContentDialog
 
     private void OnBackendNoteCaptured(byte note) => AppServices.RunOnUi(() =>
     {
+        if (!_waitingForNote)
+        {
+            return;
+        }
         NoteBox.Text = note.ToString(System.Globalization.CultureInfo.InvariantCulture);
         EndNoteCapture();
     });

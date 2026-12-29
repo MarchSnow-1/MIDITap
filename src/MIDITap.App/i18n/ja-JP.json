@@ -64,6 +64,7 @@
   "edit.keyListening": "キーを押してください...",
   "edit.note": "MIDI ノート",
   "edit.note.capture": "ノートを取得",
+  "edit.note.captureFailed": "ノートの取得を開始できません。MIDI デバイスを確認して、もう一度お試しください。",
   "edit.note.listening": "MIDI ノートを演奏してください...",
   "edit.note.placeholder": "取得後に演奏するか、0-127 を直接入力",
   "edit.outputKey": "出力キー",
