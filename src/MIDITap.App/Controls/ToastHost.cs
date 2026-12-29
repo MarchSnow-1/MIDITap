@@ -6,6 +6,7 @@ using MIDITap.Core.Notifications;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace MIDITap.App.Controls;
 
@@ -24,15 +25,27 @@ public sealed class ToastHost : UserControl
         Content = _stack;
         ToastService.Raised += OnRaised;
         ToastService.Cleared += Clear;
+        ThemeService.Changed += OnThemeChanged;
         Unloaded += (_, _) =>
         {
             ToastService.Raised -= OnRaised;
             ToastService.Cleared -= Clear;
+            ThemeService.Changed -= OnThemeChanged;
             Clear();
         };
     }
 
     private void OnRaised(ToastMessage message) => AppServices.RunOnUi(() => Add(message));
+
+    private void OnThemeChanged()
+        => AppServices.RunOnUi(() =>
+        {
+            var background = ResolveBackground();
+            foreach (var bar in _messages.Keys)
+            {
+                bar.Background = background;
+            }
+        });
 
     public void Clear()
     {
@@ -99,6 +112,7 @@ public sealed class ToastHost : UserControl
             MinWidth = 280,
             MaxWidth = 440,
             CornerRadius = new CornerRadius(8),
+            Background = ResolveBackground(),
         };
         bar.CloseButtonClick += (_, _) => Dismiss(bar);
         if (message.Action is not null && !string.IsNullOrWhiteSpace(message.ActionLabel))
@@ -151,4 +165,26 @@ public sealed class ToastHost : UserControl
         ToastSeverity.Error => InfoBarSeverity.Error,
         _ => InfoBarSeverity.Informational,
     };
+
+    private static Brush ResolveBackground()
+    {
+        var themed = ThemeService.Brush("MiditapSurfaceAltBrush");
+        if (themed is not null)
+        {
+            return themed;
+        }
+
+        if (Application.Current?.Resources.ThemeDictionaries["HighContrast"] is ResourceDictionary highContrast
+            && highContrast["MiditapSurfaceAltBrush"] is Brush contrast)
+        {
+            return contrast;
+        }
+
+        if (Application.Current?.Resources["SystemColorWindowColorBrush"] is Brush systemWindow)
+        {
+            return systemWindow;
+        }
+
+        return new SolidColorBrush(Microsoft.UI.Colors.White);
+    }
 }
