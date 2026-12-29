@@ -3,7 +3,7 @@
 //
 // 为什么这一条要走单独一份文件而不是直接 File.WriteAllText：
 //   .storage 里的其它值是明文且继承目录 ACL，同机任何用户进程都读得到
-//   密码不能那样存，所以写入交给 BridgeAcl：内容先落 .part、DACL 收紧到当前用户 SID、再改名到正式路径
+//   密码不能那样存，所以写入交给 BridgeAcl：先核对临时文件的独占 DACL，再写入内容并覆盖正式路径
 //
 // 关于"降级"的边界（这条是安全要求，不是风格选择）：
 //   读取失败、文件不存在、内容为零字节 —— 三种情况一律返回 null，由调用方当作"未配置"处理
@@ -26,8 +26,7 @@
 // Why this entry needs its own file instead of a plain File.WriteAllText:
 //   The other values in .storage are plain text under the directory's inherited ACL, so any local process owned by
 //   another user can read them
-//   A password must not be stored that way, so writing goes through BridgeAcl: content into a .part, the DACL
-//   narrowed to the current user's SID, then renamed onto the real path
+//   BridgeAcl verifies the temporary file’s private DACL before writing the password and replacing the destination
 //
 // The boundary around "falling back" (a security requirement, not a style choice):
 //   A read failure, a missing file, and a zero-byte file all return null, which the caller treats as "not configured"

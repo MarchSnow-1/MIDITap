@@ -374,8 +374,30 @@ public sealed class BridgeSecretAndAclTests : IDisposable
         // A leftover .part confuses the next save and may even be mistaken for the entry itself
         BridgeSecret.Save(_baseDir, "example-password");
 
-        Assert.False(File.Exists(EntryPath + BridgeAcl.PartSuffix));
-        Assert.False(File.Exists(EntryPath + BridgeAcl.PartSuffix + BridgeAcl.PartSuffix));
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(EntryPath)!, "*.part"));
+    }
+
+    [AclCapableFact]
+    public void Save_does_not_reuse_an_existing_temporary_file()
+    {
+        var target = Path.Combine(_baseDir, "example");
+        var occupied = target + BridgeAcl.PartSuffix;
+        File.WriteAllText(occupied, "example");
+        Assert.True(BridgeAcl.WritePrivate("example-password", target).Ok);
+        Assert.Equal("example", File.ReadAllText(occupied));
+    }
+
+    [AclCapableFact]
+    public void Failed_replacement_preserves_the_previous_secret()
+    {
+        var target = Path.Combine(_baseDir, "example");
+        Assert.True(BridgeAcl.WritePrivate("example-old", target).Ok);
+        using (File.OpenRead(target))
+        {
+            Assert.False(BridgeAcl.WritePrivate("example-new", target).Ok);
+        }
+        Assert.Equal("example-old", File.ReadAllText(target));
+        Assert.Empty(Directory.EnumerateFiles(_baseDir, "*.part"));
     }
 
     [Fact]
@@ -395,7 +417,7 @@ public sealed class BridgeSecretAndAclTests : IDisposable
         var result = BridgeAcl.WritePrivate("example-password", targetDirectory);
 
         Assert.False(result.Ok);
-        Assert.False(File.Exists(targetDirectory + BridgeAcl.PartSuffix));
+        Assert.Empty(Directory.EnumerateFiles(_baseDir, "*.part"));
     }
 
     // ================================================================ 介质限制 / The unsupported-medium branch

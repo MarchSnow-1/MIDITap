@@ -12,6 +12,10 @@ namespace MIDITap.Core.Config;
 
 public static class ConfigLocator
 {
+    private static IEnumerable<string> EnumerateConfigFiles(string directory)
+        => Directory.EnumerateFiles(directory)
+            .Where(path => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+
     // .storage 下记录「上次使用的配置」的条目名
     // Storage entry holding the last-used config
     private const string LastConfigFileName = "last_config";
@@ -166,24 +170,16 @@ public static class ConfigLocator
     {
         var configDir = AppPaths.ConfigDir(baseDir);
         var results = new List<ConfigFileInfo>();
-        IEnumerable<string> entries;
         try
         {
-            entries = Directory.EnumerateFileSystemEntries(configDir);
-        }
-        catch
-        {
-            return results;
-        }
-
-        foreach (var path in entries)
-        {
-            var entry = Path.GetFileName(path);
-            if (!entry.EndsWith(".json", StringComparison.Ordinal))
+            foreach (var path in EnumerateConfigFiles(configDir))
             {
-                continue;
+                results.Add(new ConfigFileInfo(Path.GetFileName(path), Path.GetFileNameWithoutExtension(path), path));
             }
-            results.Add(new ConfigFileInfo(entry, Path.GetFileNameWithoutExtension(entry), path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
 
         // Windows 的目录枚举本身就是按名称有序的；显式排序保证结果稳定
@@ -332,9 +328,7 @@ public static class ConfigLocator
             {
                 Directory.CreateDirectory(configDir);
             }
-            var hasJson = Directory
-                .EnumerateFileSystemEntries(configDir)
-                .Any(entry => Path.GetFileName(entry).EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+            var hasJson = EnumerateConfigFiles(configDir).Any();
             if (!hasJson)
             {
                 var defaultPath = Path.Combine(

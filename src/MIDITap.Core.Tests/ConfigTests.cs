@@ -446,6 +446,23 @@ public sealed class ConfigTests : IDisposable
     // Listing and the default directory
 
     [Fact]
+    public void Uppercase_extension_is_listed_and_prevents_default_creation()
+    {
+        WriteConfig("example.JSON", "{}");
+        Assert.Null(ConfigLocator.EnsureConfigDir(BaseDir));
+        Assert.Equal("example.JSON", Assert.Single(ConfigLocator.ListConfigFiles(BaseDir)).Filename);
+    }
+
+    [Fact]
+    public void Directory_with_json_suffix_is_ignored_when_creating_and_listing_configs()
+    {
+        Directory.CreateDirectory(Path.Combine(ConfigDir, "example.json"));
+        var created = ConfigLocator.EnsureConfigDir(BaseDir);
+        Assert.NotNull(created);
+        Assert.Equal(created, Assert.Single(ConfigLocator.ListConfigFiles(BaseDir)).Path);
+    }
+
+    [Fact]
     public void List_config_files_reports_filename_name_and_path()
     {
         WriteConfig("mapping.json", "{\n  \"name\": \"Default Config\"\n}\n");

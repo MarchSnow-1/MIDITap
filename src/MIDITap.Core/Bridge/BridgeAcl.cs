@@ -6,15 +6,8 @@
 // MIDITap 是便携应用，.storage/ 就在 exe 旁边，而 .storage 里的其它值是明文且继承目录 ACL
 // 密码不能走那条路，所以单独由这里处理
 //
-// 三步顺序是刻意的，缺一步就会留下可读的密码：
-//   1) 内容先写进 .part —— 在 Move 发生之前的任一时刻，正式路径上不会出现这一名字的半成品（写失败时删的是 .part）
-//   2) 在 .part 上设 DACL —— 此时正式路径上还没有这个名字的文件可供打开
-//   3) File.Move 到正式路径 —— 移动沿用同一份安全描述符
-//   若反过来（先落到正式路径再设 ACL），中间那个窗口里同机的其它进程就能读到明文
-//
-// 「已存在文件的 ACL 不会因重写内容而变化」是这里的另一条前提
-// File.WriteAllText 打开已有文件时不改安全描述符，所以每次保存都必须显式重设一遍
-// 换句话说：第一次设好不等于之后一直好，用户手工改过、或从别处拷来的同名文件都带着自己的 DACL
+// 创建临时文件时指定独占 DACL，核对同一文件句柄上的权限后才写入密码
+// 同目录覆盖移动保留新文件的权限，避免先删除旧密码
 //
 // 三种结论，不允许静默降级：
 //   Applied      DACL 已确认生效（写回后重新读回核对过，见 Verify）
@@ -32,17 +25,8 @@
 // MIDITap is portable, so .storage/ sits right next to the exe, and the other values in there are plain text under
 // the directory's inherited ACL — a password must not go that way, which is why this handling is separate
 //
-// The three steps below are in this order on purpose; skipping one leaves the password readable:
-//   1) The content goes into a .part first, so at any moment before the Move the real path holds no half-written file
-//      under that name — a failed write removes the .part instead of landing there
-//   2) The DACL is applied to the .part, while the real path still has no file of that name for anyone to open
-//   3) File.Move puts it at the real path, carrying the same security descriptor
-//   The reverse order (write to the real path, then set the ACL) leaves a window in which another local process can
-//   read the plain text
-//
-// Another premise here: rewriting a file's content does not change the ACL of a file that already exists
-// File.WriteAllText leaves the security descriptor alone, so every save has to set it explicitly again
-// Setting it once is therefore not the same as it staying set — a hand-edited or copied-in file brings its own DACL
+// Create the temporary file with a private DACL and verify it on the same handle before writing the password
+// Moving within the directory keeps the new file permissions without deleting the old password first
 //
 // Three outcomes, and none of them may degrade silently:
 //   Applied      the DACL was confirmed in place (written, then read back and checked — see Verify)
@@ -135,7 +119,8 @@ public static class BridgeAcl
     /// </summary>
     public static BridgeAclResult WritePrivate(string content, string targetPath)
     {
-        var partPath = targetPath + PartSuffix;
+        var partPath = targetPath + "." + Guid.NewGuid().ToString("N") + PartSuffix;
+        var created = false;
         try
         {
             var directory = Path.GetDirectoryName(targetPath);
@@ -143,30 +128,40 @@ public static class BridgeAcl
             {
                 Directory.CreateDirectory(directory);
             }
-            DeleteQuietly(partPath);
-            File.WriteAllText(partPath, content, Utf8NoBom);
-
-            var applied = ApplyPrivate(partPath);
-            if (!applied.Ok)
+            using var identity = WindowsIdentity.GetCurrent();
+            if (identity.User is not { } owner)
             {
-                DeleteQuietly(partPath);
-                return applied;
+                return new BridgeAclResult(BridgeAclOutcome.NotSupported);
             }
-
-            // File.Move 默认不覆盖，所以先删掉旧的正式文件
-            // 删除失败（例如被别的进程占用）会走到 catch，此时 .part 也已删掉，正式路径上留下的仍是上一份内容
-            //
-            // File.Move does not overwrite, so the previous file at the real path is deleted first
-            // A failed delete (the file is held by another process, say) is caught below with the .part already gone,
-            // leaving the previous content at the real path untouched
-            DeleteQuietly(targetPath);
-            File.Move(partPath, targetPath);
-            return applied;
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, AccessControlType.Allow));
+            using (var stream = new FileInfo(partPath).Create(FileMode.CreateNew,
+                FileSystemRights.Write | FileSystemRights.ReadPermissions, FileShare.None, 4096, FileOptions.None, security))
+            {
+                created = true;
+                var applied = Verify(stream.GetAccessControl(), owner);
+                if (!applied.Ok)
+                {
+                    return applied;
+                }
+                using var writer = new StreamWriter(stream, Utf8NoBom);
+                writer.Write(content);
+            }
+            File.Move(partPath, targetPath, overwrite: true);
+            created = false;
+            return new BridgeAclResult(BridgeAclOutcome.Applied);
         }
         catch (Exception err)
         {
-            DeleteQuietly(partPath);
-            return new BridgeAclResult(BridgeAclOutcome.Failed, err.Message);
+            return new BridgeAclResult(IsUnsupportedMedium(err) ? BridgeAclOutcome.NotSupported : BridgeAclOutcome.Failed, err.Message);
+        }
+        finally
+        {
+            if (created)
+            {
+                DeleteQuietly(partPath);
+            }
         }
     }
 
@@ -244,6 +239,7 @@ public static class BridgeAcl
             security.AddAccessRule(new FileSystemAccessRule(
                 owner, FileSystemRights.FullControl, AccessControlType.Allow));
             info.SetAccessControl(security);
+            return Verify(info.GetAccessControl(), owner);
         }
         catch (Exception err) when (IsUnsupportedMedium(err))
         {
@@ -253,8 +249,6 @@ public static class BridgeAcl
         {
             return new BridgeAclResult(BridgeAclOutcome.Failed, err.Message);
         }
-
-        return Verify(path, owner);
     }
 
     /// <summary>
@@ -273,12 +267,10 @@ public static class BridgeAcl
     /// cleanly. The verdict there should be NotSupported, and reading the result back and comparing is the only way
     /// to see it
     /// </summary>
-    private static BridgeAclResult Verify(string path, SecurityIdentifier owner)
+    private static BridgeAclResult Verify(FileSecurity security, SecurityIdentifier owner)
     {
         try
         {
-            var info = new FileInfo(path);
-            var security = info.GetAccessControl();
             if (!security.AreAccessRulesProtected)
             {
                 return new BridgeAclResult(
