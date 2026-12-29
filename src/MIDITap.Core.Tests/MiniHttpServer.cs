@@ -120,6 +120,11 @@ public sealed class MiniHttpServer : IDisposable
     /// </summary>
     public int? ContentLengthOverride { get; set; }
 
+    // 模拟响应头已送达但正文停传，关闭服务器时释放等待
+    //
+    // Simulate a stalled body after headers until the server shuts down
+    public bool StallBody { get; set; }
+
     private async Task AcceptLoop(
         Func<string, (int Status, string? Location, byte[] Body)> handler, CancellationToken token)
     {
@@ -135,7 +140,7 @@ public sealed class MiniHttpServer : IDisposable
                 return;
             }
 
-            _ = Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 try
                 {
@@ -188,6 +193,10 @@ public sealed class MiniHttpServer : IDisposable
 
                         var headBytes = Encoding.ASCII.GetBytes(head.ToString());
                         stream.Write(headBytes, 0, headBytes.Length);
+                        if (StallBody)
+                        {
+                            await Task.Delay(Timeout.Infinite, token);
+                        }
                         if (bodyBytes.Length > 0)
                         {
                             stream.Write(bodyBytes, 0, bodyBytes.Length);

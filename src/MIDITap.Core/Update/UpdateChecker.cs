@@ -258,12 +258,11 @@ public static class UpdateChecker
         // 1) API first
         var viaApi = await TryApiAsync(currentVersion, options, endpoints, cancellationToken, kind)
             .ConfigureAwait(false);
-        if (viaApi.Ok)
+        if (viaApi.Ok || cancellationToken.IsCancellationRequested)
         {
-            // 含"已是最新"的情形
-            // 那是成功结果，不应再回退
+            // 成功或已取消时不再尝试网页路径
             //
-            // Includes "already up to date", which is a success and must not trigger a fallback
+            // Skip the page fallback on success or cancellation
             return viaApi;
         }
 
@@ -353,7 +352,7 @@ public static class UpdateChecker
             request.Headers.UserAgent.ParseAdd("MIDITap-updater/1.0");
             request.Headers.Accept.ParseAdd("application/vnd.github.v3+json");
 
-            using var response = await GetClient(options).SendAsync(request).ConfigureAwait(false);
+            using var response = await GetClient(options).SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
             {
                 var status = (int)response.StatusCode;
@@ -389,7 +388,7 @@ public static class UpdateChecker
                     Assets: [], RateLimit: quota);
             }
 
-            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             string? tagName;
             string? notes;
             var assets = new List<UpdateAsset>();

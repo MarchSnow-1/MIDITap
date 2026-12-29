@@ -340,6 +340,7 @@ public static class UpdateStager
             var downloaded = await UpdateDownloader
                 .DownloadAsync(asset.DownloadUrl, packagePath, options, progress, cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (!downloaded)
             {
                 return new StageResult(false, StageFailure.Download);

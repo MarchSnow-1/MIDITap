@@ -57,7 +57,8 @@ public static class UpdateDownloader
         string destinationPath,
         UpdateOptions options,
         IProgress<DownloadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? timeout = null)
     {
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(destinationPath))
         {
@@ -81,7 +82,13 @@ public static class UpdateDownloader
                 handler.Proxy = proxy;
                 handler.UseProxy = true;
             }
-            using var client = new HttpClient(handler) { Timeout = DownloadTimeout };
+            // 响应头返回后仍需限制正文读取时间
+            //
+            // Keep the deadline active while streaming the body after the headers arrive
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(timeout ?? DownloadTimeout);
+            cancellationToken = deadline.Token;
+            using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
 
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("MIDITap-updater/1.0");
@@ -111,11 +118,11 @@ public static class UpdateDownloader
                 }
             }
 
-            // 已经有一份旧文件时先删掉：File.Move 默认不覆盖
+            // 完成下载后直接替换，避免提前删除旧文件
             //
-            // An existing old file is deleted first: File.Move does not overwrite by default
-            DeleteQuietly(destinationPath);
-            File.Move(partPath, destinationPath);
+            // Replace the old file after download without deleting it first
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(partPath, destinationPath, overwrite: true);
             return true;
         }
         catch (OperationCanceledException)
