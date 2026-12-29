@@ -35,6 +35,19 @@ public class MidiStateMachineTests
         => actions.OfType<MidiAction.Broadcast>().Select(a => a.Kind).ToList();
 
     [Fact]
+    public void Newly_mapped_note_does_not_release_another_notes_key()
+    {
+        var state = Map((61, [0x41]));
+        NoteOn(state, 0, 60);
+        state.NoteMap[60] = [0x41];
+        NoteOn(state, 0, 61);
+
+        Assert.Empty(Ups(NoteOff(state, 0, 60)));
+        Assert.Equal(1, state.ActiveVkCount[0x41]);
+        Assert.Equal([0x41], Ups(NoteOff(state, 0, 61)));
+    }
+
+    [Fact]
     public void Single_channel_note_on_then_off_presses_and_releases_once()
     {
         var state = Map((60, [0x41]));

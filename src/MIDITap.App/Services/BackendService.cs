@@ -326,7 +326,7 @@ public sealed class BackendService
         }
     }
 
-    private void EnqueueActions(IEnumerable<MidiAction> actions)
+    private void EnqueueActions(List<MidiAction> actions)
     {
         foreach (var action in actions)
         {
@@ -343,7 +343,14 @@ public sealed class BackendService
     {
         using var done = new ManualResetEventSlim(false);
         _injectionQueue.Add(new MidiAction.DrainMarker(done));
-        done.Wait(TimeSpan.FromSeconds(2));
+        // 超时只用于诊断，退出前仍需等工作线程处理完抬键动作
+        //
+        // The timeout is diagnostic only, as shutdown still needs the worker to process key releases
+        if (!done.Wait(TimeSpan.FromSeconds(2)))
+        {
+            Console.Error.WriteLine("[miditap.keyboard] Still waiting for pending key releases");
+            done.Wait();
+        }
     }
 
     private static LoadOptions SilentOptions => new(Silent: true);
@@ -830,21 +837,10 @@ public sealed class BackendService
         }
         catch (Exception err)
         {
-            // 半打开的端口必须释放而不是泄漏
+            // Start 后可能已收到音符，后续读取设备信息失败时也要抬键并排空队列
             //
-            // A half-opened port must be released rather than leaked
-            _monitoring = false;
-            MidiIn? leaked = null;
-            lock (_gate)
-            {
-                leaked = _input;
-                _input = null;
-            }
-            if (leaked is not null)
-            {
-                leaked.MessageReceived -= OnInputMessage;
-                CloseMidiInSync(leaked);
-            }
+            // Notes may arrive after Start, so a later device lookup failure also needs release and drain
+            StopMonitoringCore();
             FailStart(wasRunning, "Failed to open port: " + err.Message);
         }
     }
@@ -979,11 +975,11 @@ public sealed class BackendService
 
         lock (_gate)
         {
-            if (_input is null)
+            if (_input is null || !ReferenceEquals(sender, _input))
             {
                 return;
             }
-            var message = new byte[3] { status, (byte)((raw >> 8) & 0xFF), (byte)((raw >> 16) & 0xFF) };
+            ReadOnlySpan<byte> message = [status, (byte)(raw >> 8), (byte)(raw >> 16)];
             var actions = _stateMachine.HandleMessage(message);
             EnqueueActions(actions);
         }
@@ -1033,12 +1029,13 @@ public sealed class BackendService
     /// While monitoring it goes straight to Ready (the front end listens to midiNoteOn instead)
     /// Otherwise it opens a temporary capture connection, broadcasts midiNoteCaptured on the first note and closes it
     /// </summary>
-    public void CaptureNote(int portIndex)
+    /// <returns>监听或采集就绪时返回 true / True when monitoring or capture is ready</returns>
+    public bool CaptureNote(int portIndex)
     {
         if (IsRunning)
         {
             CaptureReady?.Invoke();
-            return;
+            return true;
         }
 
         MidiIn? previous;
@@ -1056,12 +1053,12 @@ public sealed class BackendService
         if (portCount == 0)
         {
             Error?.Invoke("No MIDI devices found");
-            return;
+            return false;
         }
         if (portIndex >= portCount)
         {
             Error?.Invoke($"Port {portIndex} not found");
-            return;
+            return false;
         }
 
         MidiIn? capture = null;
@@ -1078,6 +1075,7 @@ public sealed class BackendService
             }
             capture.Start();
             CaptureReady?.Invoke();
+            return true;
         }
         catch (Exception err)
         {
@@ -1094,6 +1092,7 @@ public sealed class BackendService
                 CloseMidiInSync(capture);
             }
             Error?.Invoke("Failed to open port for capture: " + err.Message);
+            return false;
         }
     }
 
@@ -1111,6 +1110,10 @@ public sealed class BackendService
         MidiIn? toClose;
         lock (_gate)
         {
+            if (!ReferenceEquals(sender, _captureInput))
+            {
+                return;
+            }
             toClose = _captureInput;
             _captureInput = null;
         }
@@ -1431,20 +1434,17 @@ public sealed class BackendService
             return null;
         }
 
-        List<MidiAction> releaseActions;
+        // 释放动作入队与换表共用回调锁，避免新按下的键被旧配置的释放动作抬起
+        //
+        // Queue releases and swap mappings under the callback lock so old releases cannot overtake new presses
         lock (_gate)
         {
-            releaseActions = _stateMachine.ReleaseAllKeys();
+            EnqueueActions(_stateMachine.ReleaseAllKeys());
+            InstallConfig(configResult);
         }
-        EnqueueActions(releaseActions);
-
         if (persist)
         {
             ConfigLocator.SaveLastConfigPath(_baseDir, configResult.ConfigPath);
-        }
-        lock (_gate)
-        {
-            InstallConfig(configResult);
         }
         // 记录加载时的文件签名：热更新监视用它区分"应用自身写入"与"外部编辑"
         //

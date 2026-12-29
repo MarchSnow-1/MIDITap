@@ -13,6 +13,11 @@ namespace MIDITap.Core.Midi;
 
 public sealed class MidiNoteStateMachine
 {
+    // 最后一个通道松开后复用空集合，停止监听时丢弃仍有内容的集合
+    //
+    // Reuse empty sets after the last channel releases and discard occupied sets when monitoring stops
+    private readonly Stack<HashSet<byte>> _emptyChannels = new();
+
     /// <summary>音符编号 -> VK 码列表（当前活动配置的音符映射）
     /// Note -> mapped VK codes</summary>
     public Dictionary<byte, ushort[]> NoteMap { get; } = new();
@@ -61,7 +66,7 @@ public sealed class MidiNoteStateMachine
         {
             if (!ActiveNoteChannels.TryGetValue(note, out var holding))
             {
-                holding = new HashSet<byte>();
+                holding = _emptyChannels.TryPop(out var empty) ? empty : new HashSet<byte>();
             }
 
             // 同一通道再次触发已按住的音符属于真正的重复
@@ -114,15 +119,14 @@ public sealed class MidiNoteStateMachine
             return actions;
         }
         ActiveNoteChannels.Remove(note);
+        _emptyChannels.Push(holdingOff);
 
         // 已完全抬起
         // 使用按下时记录的绑定来抬起按键，而不是当前配置的绑定（避免按键卡键）
         //
         // Fully released
         // Release using the binding recorded at press time, NOT the current config binding (prevents stuck keys)
-        ActiveNoteBindings.TryGetValue(note, out var pressBinding);
-        ActiveNoteBindings.Remove(note);
-        pressBinding ??= binding;
+        ActiveNoteBindings.Remove(note, out var pressBinding);
         if (pressBinding is not null)
         {
             for (var i = pressBinding.Length - 1; i >= 0; i--)
@@ -179,7 +183,12 @@ public sealed class MidiNoteStateMachine
     /// <summary>绑定转成显示标签，未绑定返回 null
     /// A binding as its display label, or null when unbound</summary>
     private static string? LabelOf(ushort[]? binding) =>
-        binding is null ? null : string.Join("+", binding.Select(Keys.VirtualKeyTable.LabelFor));
+        binding switch
+        {
+            null => null,
+            [var key] => Keys.VirtualKeyTable.LabelFor(key),
+            _ => string.Join("+", binding.Select(Keys.VirtualKeyTable.LabelFor)),
+        };
 
     /// <summary>
     /// 抬起当前所有被按住的按键并清空跟踪状态
