@@ -121,6 +121,12 @@
                     <SolidColorBrush x:Key="MiditapToastSuccessBrush" Color="#6CCB5F" />
                     <SolidColorBrush x:Key="MiditapToastWarningBrush" Color="#FCE100" />
                     <SolidColorBrush x:Key="MiditapToastErrorBrush" Color="#FF99A4" />
+                    <!-- InfoBar 使用不透明的项目表面色，避免提示卡片与页面背景混在一起
+                         InfoBar uses the opaque application surface so notifications stay distinct from the page -->
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#2A2D31" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#2A2D31" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#2A2D31" />
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#2A2D31" />
 
                     <Style x:Key="MiditapMutedMonoStyle" TargetType="TextBlock">
                         <Setter Property="FontFamily" Value="Consolas" />
@@ -170,6 +176,12 @@
                     <SolidColorBrush x:Key="MiditapToastSuccessBrush" Color="#0F7B0F" />
                     <SolidColorBrush x:Key="MiditapToastWarningBrush" Color="#9D5D00" />
                     <SolidColorBrush x:Key="MiditapToastErrorBrush" Color="#C42B1C" />
+                    <!-- InfoBar 使用不透明的项目表面色，避免提示卡片与页面背景混在一起
+                         InfoBar uses the opaque application surface so notifications stay distinct from the page -->
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#FFFFFF" />
 
                     <Style x:Key="MiditapMutedMonoStyle" TargetType="TextBlock">
                         <Setter Property="FontFamily" Value="Consolas" />
@@ -226,6 +238,12 @@
                     <SolidColorBrush x:Key="MiditapToastSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="MiditapToastWarningBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="MiditapToastErrorBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <!-- 高对比度下使用系统窗口背景，边框与图标继续由 InfoBar 的系统资源提供
+                         High contrast uses the system window background while InfoBar keeps its system border and icon resources -->
+                    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
 
                     <Style x:Key="MiditapMutedMonoStyle" TargetType="TextBlock">
                         <Setter Property="FontFamily" Value="Consolas" />
